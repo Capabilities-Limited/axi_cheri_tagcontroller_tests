@@ -1,0 +1,70 @@
+# How the cocotb testbench in test/tb/ is put together, at run time.
+#
+#   nix run .#diagrams
+
+vars: {
+  d2-config: {
+    theme-id: 0
+    dark-theme-id: 200
+    pad: 0
+    center: true
+    layout-engine: tala
+  }
+}
+
+style.fill: transparent
+direction: right
+
+test: "test function\n(test/tests/*.py)"
+
+helpers: "helpers (test/tb/)" {
+  scen: "scenarios.py\nlayouts, bring-up, expect_failure_if"
+  checks: "checks.py\nburst checks, Shadow, check_txns"
+  perf: "perf.py\nevent ids, PerfCounters"
+}
+
+tb: "tb: TagCtrl (bench.py)" {
+  bench: "tb.bench: Bench (loop.py)\nclock and reset; resets, drives and samples\nevery component once per cycle"
+  driver: "tb.driver: TagCtrlDriver\none request at a time,\ncfg registers, perf counters"
+  traffic: "tb.traffic: Traffic\noverlapped requests:\nrun(txns, window=None)"
+  mem: "tb.mem: AXIMemory\nthe memory behind the controller,\nwith configurable rd / wr ports"
+  dump: "HandshakeDump (hsdump.py)\nonly with HSDUMP_DIR" {style.stroke-dash: 4}
+}
+
+ports: "AXI ports (axi.py)" {
+  note: |md
+    Each port has five pin adapters (`channel.py`),\
+    one per AXI channel: a `Put` for a channel the\
+    testbench sends on, a `Get` for one it receives on.\
+    Each adapter uses its own `Fifo` (`fifo.py`) or the\
+    `Sink` / `Source` of a plugged-in model.
+  | {shape: text}
+  cpu: "driver.cpu\nAXIMgrPort"
+  cfg: "driver.cfg\nAXIMgrPort"
+  mem_bus: "mem.bus\nAXISubPort"
+}
+
+harness: "tag_ctrl_testharness (Verilator)" {
+  cpu_pins: "cpu_* pins"
+  cfg_pins: "cfg_* pins"
+  dut_top: axi_tagctrl_top
+  mem_pins: "mem_* pins"
+  cpu_pins -> dut_top
+  cfg_pins -> dut_top
+  dut_top -> mem_pins
+}
+
+test -> tb: "receives tb"
+test -> helpers: calls
+helpers -> tb: uses
+
+tb.driver -> ports.cpu: owns
+tb.driver -> ports.cfg: owns
+tb.traffic -> ports.cpu: "plugged in for one run"
+tb.mem -> ports.mem_bus: "plugged in at build"
+
+ports.cpu <-> harness.cpu_pins
+ports.cfg <-> harness.cfg_pins
+ports.mem_bus <-> harness.mem_pins
+
+tb.dump -> harness: "records every handshake" {style.stroke-dash: 3}

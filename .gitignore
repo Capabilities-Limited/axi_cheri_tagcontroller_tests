@@ -1,0 +1,19 @@
+# Nix
+/.direnv/
+/result
+
+# Python environment and caches
+/.venv/
+__pycache__/
+.ruff_cache/
+
+# Build and run outputs
+/build/
+
+# Editors
+/.vscode/
+*.swp
+*.swo
+
+# Waveform, if a --waves run stops before run.py moves it
+dump.vcd

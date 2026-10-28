@@ -1,0 +1,77 @@
+name: ci
+
+# No push or pull_request trigger. The DUT repository calls this workflow on each push to one of
+# its branches, and Run workflow in the Actions tab starts it by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      dut_rev:
+        description: DUT full sha, or a branch or tag name without quotes. Empty means main.
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      dut_rev:
+        description: DUT full sha, or a branch or tag name without quotes. Empty means main.
+        type: string
+        default: ""
+      tests_ref:
+        description: Branch, tag or sha of this repository to take the tests from.
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: allow_resume=${{ matrix.allow_resume }} allow_flush_when_locked=${{ matrix.allow_flush_when_locked }} dut=${{ matrix.dut_rev }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        allow_resume: [0, 1]
+        allow_flush_when_locked: [0, 1]
+        dut_rev: ${{ fromJSON(format('["{0}"]', inputs.dut_rev || 'main')) }}
+    env:
+      TAGCTRL_ALLOW_RESUME: ${{ matrix.allow_resume }}
+      TAGCTRL_ALLOW_FLUSH_WHEN_LOCKED: ${{ matrix.allow_flush_when_locked }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Inside a call, github.sha is the caller's commit, so name this repository and ref.
+          repository: Capabilities-Limited/axi_cheri_tagcontroller_tests
+          ref: ${{ inputs.tests_ref || github.sha }}
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nix run .#ci -- --dut ${{ matrix.dut_rev }}
+      - name: Summarise results
+        if: always()
+        run: |
+          nix run .#test-report -- leg build/logs/results.xml \
+            --leg "allow_resume=${{ matrix.allow_resume }} allow_flush_when_locked=${{ matrix.allow_flush_when_locked }} dut=${{ matrix.dut_rev }}" \
+            --json build/logs/leg.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: build-artifacts-allow_resume${{ matrix.allow_resume }}-allow_flush_when_locked${{ matrix.allow_flush_when_locked }}-${{ matrix.dut_rev }}
+          path: |
+            build/logs
+
+  summary:
+    name: summary
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Inside a call, github.sha is the caller's commit, so name this repository and ref.
+          repository: Capabilities-Limited/axi_cheri_tagcontroller_tests
+          ref: ${{ inputs.tests_ref || github.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-artifacts-*
+          path: artifacts
+      - run: python3 scripts/test-report.py matrix artifacts >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,70 @@
+# How the repository builds and runs the tests, locally and in CI.
+#
+#   nix run .#diagrams
+
+vars: {
+  d2-config: {
+    theme-id: 0
+    dark-theme-id: 200
+    pad: 0
+    center: true
+    layout-engine: tala
+  }
+}
+
+style.fill: transparent
+direction: right
+
+classes: {
+  external: {style.stroke-dash: 4}
+}
+
+ci: "CI: one leg per matrix entry" {
+  yml: ".github/workflows/ci.yml\nallow_resume × flush_when_locked × DUT revision"
+  ci_sh: "scripts/ci.sh\nTAGCTRL_* → --set"
+  yml -> ci_sh: "run the leg with\n--dut <revision>"
+}
+
+inputs: "inputs" {
+  hdl: "test/hdl/\ntag_ctrl_testharness.sv"
+  tests: "test/tests/ · test/tb/\ntests and testbench"
+}
+
+dut: "DUT repository\naxi_cheri_tagcontroller" {class: external}
+local_dut: "local DUT checkout\n(run.py --dut)" {class: external}
+
+run: "scripts/run.py: one configuration" {
+  checkout: "1. Bender checkout\nin the DUT tree, with its own\nBender.yml and Bender.lock\n(shallow, via scripts/shallow-git)"
+  verilate: "2. Verilator build"
+  cocotb: "3. cocotb run"
+  checkout -> verilate -> cocotb
+}
+
+build: "build/<params>-dut=<DUT>/" {
+  bender_dir: "dut/\nDUT tree and .bender/\n(the dependencies)"
+  obj: "obj/\nsimulation model"
+  runs: "runs/<run name>/" {
+    results: results.xml
+    tput: "throughput/<test>.json"
+  }
+}
+
+reports: "reports" {
+  test_report: "scripts/test-report.py\nCI job summary"
+  tput_report: "scripts/throughput-report.py\ncompare DUT revisions"
+}
+
+ci.ci_sh -> run
+
+dut -> run.checkout: "fetch (default main)"
+local_dut -> run.checkout: "or copy, with --dut <dir>" {style.stroke-dash: 3}
+run.checkout -> build.bender_dir
+
+inputs.hdl -> run.verilate
+run.verilate -> build.obj
+
+inputs.tests -> run.cocotb
+run.cocotb -> build.runs
+
+build.runs.results -> reports.test_report
+build.runs.tput -> reports.tput_report

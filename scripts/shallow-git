@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# git wrapper for Bender (`git:` in Bender.local, written by run.py), so a checkout holds the
+# locked commit and no history.
+#
+# Of Bender's three fetches per package, the two that update branches and tags are skipped, and
+# the one by commit hash gets --depth 1. Clones get shallow submodules.
+case "${1:-}" in
+  fetch)
+    [[ "${*: -1}" =~ ^[0-9a-f]{40}$ ]] && exec git "$@" --depth 1
+    exit 0 ;;
+  clone) exec git "$@" --shallow-submodules ;;
+esac
+exec git "$@"
