@@ -64,6 +64,7 @@ uv run python scripts/run.py --set LEAF_FLIT_BITS=16    # another DUT parameter 
 uv run python scripts/run.py --mem rd.latency=8         # another memory shape, for every test
 uv run python scripts/run.py --dut my-branch            # a DUT branch, tag or full sha
 uv run python scripts/run.py --dut ../axi_cheri_tagcontroller   # a local DUT checkout
+uv run python scripts/run.py --define TAGCTRL_ECC       # a Verilog define, its own build directory
 uv run python scripts/run.py --seed 7                   # other random values (default: 0)
 uv run python scripts/run.py --tests <module> --waves   # also write a waveform (dump.vcd)
 uv run python scripts/run.py --help                     # every option
@@ -96,6 +97,27 @@ Requests that span several tag flits are legal AXI, and the tests send them. A D
 takes requests inside one tag flit fails those tests: the crossing tests in
 `test_flit_windows.py`, `test_read_tags.py` (including the read orderings with an X),
 `test_tag_errors.py`, and `random_axi_rw_ops/bursts=any` in `test_tags.py`.
+
+## ECC tests
+
+`test/tests/test_ecc.py` tests SECDED ECC in the tag caches. It needs a DUT with the `ecc_en`
+parameter, such as the DUT `ecc` branch, built with the Verilog define `TAGCTRL_ECC`, which sets
+`ecc_en` in the testharness. Without the define the tests skip, and so they skip in CI, which
+does not pass it.
+
+```
+uv run python scripts/run.py --dut ecc --define TAGCTRL_ECC --tests test_ecc
+```
+
+The DUT's own `Bender.yml` and `Bender.lock` pin an HPDcache with ECC, so no other checkout is
+needed. `--define NAME[=VALUE]` passes any Verilog define to Verilator and gives the build its own
+directory. The tests read the defines of their build in `TAGCTRL_DEFINES`, comma separated.
+
+The tests flip bits in the SRAM models of the root and leaf tag caches through VPI
+(`test/tb/ecc.py`, which handles an HPDcache with one SRAM per word and one with ECC over a whole
+row). They check that single-bit errors are corrected, that double-bit errors in clean lines are
+recovered by a refetch, that double-bit errors in dirty lines are reported (SLVERR, tag cleared),
+and that no read returns a tag that was not written.
 
 ## Architecture
 
@@ -142,6 +164,7 @@ checks, whatever number of requests it sends:
 | `test_read_tags.py` | each read burst returns its own tags, whatever is queued around it |
 | `test_tag_store_protection.py` | CPU requests to the tag table, and requests queued behind them |
 | `test_tag_errors.py` | memory errors on tag table reads, on bursts inside and across flits |
+| `test_ecc.py` | ECC in the tag caches: bit flips injected through VPI (skipped without `--define TAGCTRL_ECC`) |
 | `test_leaf_cancel.py` | the speculative leaf lookup |
 | `test_perf_counters.py` | the performance counters |
 | `test_throughput.py` | throughput and latency (see below) |
@@ -167,6 +190,7 @@ scripts/throughput-report.py before=build/<a>/runs/<name> after=build/<b>/runs/<
 |---|---|
 | `TAGCTRL_INIT_START`, `TAGCTRL_INIT_LOCKED`, `TAGCTRL_ALLOW_RESUME`, `TAGCTRL_ALLOW_FLUSH_WHEN_LOCKED`, `TAGCTRL_ROOT_FLIT_BITS`, `TAGCTRL_LEAF_FLIT_BITS`, `TAGCTRL_GROUPING_FACTOR` | DUT parameters, read by `scripts/ci.sh` only, which passes them to `run.py` as `--set` |
 | `TAGCTRL_MEM_<RD\|WR>_<FIELD>` | a memory port setting for every test, as `run.py --mem` sets it (the fields of `ReadPortCfg` and `WritePortCfg` in `test/tb/memory.py`) |
+| `TAGCTRL_DEFINES` | the Verilog defines of the build, comma separated. `run.py --define` sets it and the tests read it (`test_ecc.py` skips without `TAGCTRL_ECC`) |
 | `HSDUMP_DIR`, `HSDUMP_STACK` | record every pin handshake of each test to `$HSDUMP_DIR/<stack>/` (`HSDUMP_STACK`, default `tb`), to compare two testbench revisions with `scripts/diff_handshakes.py` |
 
 ## CI

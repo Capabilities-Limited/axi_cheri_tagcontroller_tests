@@ -359,6 +359,10 @@ module tag_ctrl_testharness #(
       .grouping_factor(GROUPING_FACTOR),
       .cap_size(CapSize),
       .perf_counters(PerfCounters),
+`ifdef TAGCTRL_ECC
+      // SECDED ECC in the tag caches (DUT revisions with the ecc_en parameter only)
+      .ecc_en(1'b1),
+`endif
       .axi_id_width(AxiIdWidth),
       .axi_addr_width(AxiAddrWidth),
       .axi_data_width(AxiDataWidth),

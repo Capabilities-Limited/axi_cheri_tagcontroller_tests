@@ -11,6 +11,7 @@ Examples:
   scripts/run.py --set AXI_ID_WIDTH=8              another parameter set, its own build directory
   scripts/run.py --dut my-branch                   a DUT branch, tag or full sha (default: main)
   scripts/run.py --dut ../axi_cheri_tagcontroller  a local DUT checkout, its own build directory
+  scripts/run.py --define TAGCTRL_ECC              a Verilog define, its own build directory
 """
 
 import argparse
@@ -53,10 +54,12 @@ def dut_source(spec):
   return None, spec
 
 
-def build_key(params, spec, waves=False):
+def build_key(params, spec, waves=False, defines=()):
   parts = [f"{k}={v}" for k, v in sorted(params.items())] or ["default"]
   if waves:  # a traced model, so its own build directory
     parts.append("waves")
+  if defines:  # Verilog defines, so their own build directory
+    parts.append("D=" + ",".join(sorted(defines)))
   local, rev = dut_source(spec)
   if local:  # a local DUT checkout, so its own build directory
     parts.append(f"dut={local.name}-" + hashlib.sha1(str(local).encode()).hexdigest()[:8])
@@ -157,6 +160,14 @@ def main():
     "when it has a Bender.yml",
   )
   ap.add_argument(
+    "--define",
+    action="append",
+    default=[],
+    metavar="NAME[=VALUE]",
+    help="a Verilog define for the build, for example TAGCTRL_ECC (repeatable). The tests see "
+    "the defines of their build in TAGCTRL_DEFINES",
+  )
+  ap.add_argument(
     "--build-root", type=Path, default=ROOT / "build", help="where build directories go"
   )
   ap.add_argument(
@@ -198,7 +209,7 @@ def main():
   sys.path.insert(0, str(ROOT / "test"))
 
   params = dict(s.split("=", 1) for s in args.set)
-  bdir = args.build_root / build_key(params, args.dut, args.waves)
+  bdir = args.build_root / build_key(params, args.dut, args.waves, args.define)
   runner = get_runner("verilator")
   if not args.no_build:
     root = prepare(bdir, args.dut)
@@ -225,6 +236,7 @@ def build(runner, args, bdir, files, params):
     "-O3",
     "-j",
     str(args.jobs),
+    *[f"+define+{d}" for d in args.define],
   ]
   runner.build(
     sources=[],
@@ -256,6 +268,8 @@ def test(runner, args, bdir):
     os.environ[f"TAGCTRL_MEM_{port.upper()}_{fld.upper()}"] = value
   # The throughput tests write their sweeps under here (`record_sweep` in test/tb/traffic.py).
   os.environ["TAGCTRL_RUN_DIR"] = str(run)
+  # The Verilog defines of the build, for tests that depend on them (see test_ecc.py).
+  os.environ["TAGCTRL_DEFINES"] = ",".join(args.define)
   print(f"random seed: {args.seed} (run.py --seed {args.seed} repeats this run)")
   results = runner.test(
     hdl_toplevel=TOP,
