@@ -125,7 +125,7 @@ def bender(root, *args):
 
 def file_list(bdir, root):
   """The DUT's sources and those of its dependencies, then the testharness of this repository."""
-  out = bender(root, "script", "verilator")
+  out = bender(root, "script", "verilator", "-t", "hpdcache_axi")
   keep = [
     ln
     for ln in out.splitlines()
