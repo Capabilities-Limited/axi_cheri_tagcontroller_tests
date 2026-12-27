@@ -139,6 +139,7 @@ checks, whatever number of requests it sends:
 | `test_tags.py` | what writes do to tags: sub-capability writes, random bursts |
 | `test_flit_windows.py` | requests inside, at the edges of, and across tag flit windows |
 | `test_write_pipeline.py` | writes in flight together: their tags, and how they reach memory |
+| `test_copy.py` | copies: a write whose data comes from a read in progress |
 | `test_read_tags.py` | each read burst returns its own tags, whatever is queued around it |
 | `test_tag_store_protection.py` | CPU requests to the tag table, and requests queued behind them |
 | `test_tag_errors.py` | memory errors on tag table reads, on bursts inside and across flits |
